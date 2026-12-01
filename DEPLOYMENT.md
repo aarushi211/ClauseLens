@@ -85,9 +85,8 @@ Required secrets:
 ```
 PINECONE_API_KEY
 PINECONE_INDEX_NAME
-SUPABASE_URL
-SUPABASE_ANON_KEY
-SUPABASE_SERVICE_KEY
+DATABASE_URL
+NEON_AUTH_BASE_URL
 AWS_ACCESS_KEY_ID
 AWS_SECRET_ACCESS_KEY
 AWS_S3_BUCKET_NAME
@@ -215,7 +214,10 @@ expectations on the live deployment.
 
 ## 8. Frontend (Vercel)
 
-- Set `NEXT_PUBLIC_API_URL` to your Cloud Run service URL
+- Set `NEXT_PUBLIC_API_URL` to your Cloud Run service URL.
+- Set `NEON_AUTH_BASE_URL` to the same Neon Auth branch URL configured on Cloud Run.
+- Set `NEON_AUTH_COOKIE_SECRET` to a strong random secret of at least 32 characters.
+- Add the Vercel production origin to the Neon Auth trusted domains.
 - Add Vercel production and preview domains to backend `ALLOWED_ORIGINS`
 - Vercel handles CDN and static asset caching automatically
 

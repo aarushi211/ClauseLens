@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Scale, ArrowRight, Loader2, Mail, Lock } from "lucide-react";
-import { storeTokens, getAccessToken } from "@/lib/api";
+import { authClient } from "@/lib/auth/client";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -14,14 +14,10 @@ export default function AuthPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // API URL comes from env — never hardcoded
-  const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-
-  // Redirect if already authenticated
   useEffect(() => {
-    if (getAccessToken()) {
-      router.push("/dashboard");
-    }
+    authClient.getSession().then(({ data }) => {
+      if (data?.user) router.replace("/dashboard");
+    }).catch(() => {});
   }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,28 +26,17 @@ export default function AuthPage() {
     setSuccess("");
     setLoading(true);
 
-    const endpoint = isLogin ? "/auth/login" : "/auth/signup";
-
     try {
-      const res = await fetch(`${API_URL}${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+      const result = isLogin
+        ? await authClient.signIn.email({ email, password })
+        : await authClient.signUp.email({ name: email.split("@")[0], email, password });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.detail ?? "Authentication failed.");
+      if (result.error) {
+        throw new Error(result.error.message ?? "Authentication failed.");
       }
 
-      if (isLogin) {
-        // Access token → sessionStorage (cleared on tab close)
-        // Refresh token → localStorage (persists for re-auth)
-        storeTokens(data.access_token, data.refresh_token);
-        localStorage.setItem("user_id", data.user.id);
-        localStorage.setItem("user_email", data.user.email);
-        router.push("/dashboard");
+      if (isLogin || result.data?.token) {
+        router.replace("/dashboard");
       } else {
         setSuccess("Account created! Check your email to confirm, then log in.");
         setIsLogin(true);

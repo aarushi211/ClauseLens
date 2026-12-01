@@ -1,6 +1,7 @@
 import logging
 from fastapi import APIRouter, HTTPException, Request
 from api.core import database
+from api.core.config import settings
 from api.core.security import limiter
 from api.schemas.auth import SignUpRequest, LoginRequest
 
@@ -10,6 +11,8 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/signup")
 @limiter.limit("5/minute")
 async def signup(request: Request, req: SignUpRequest):
+    if settings.DATABASE_URL:
+        raise HTTPException(status_code=410, detail="Use Neon Auth to sign in or register.")
     if not database.supa_admin:
         raise HTTPException(status_code=503, detail="Auth service not configured.")
     try:
@@ -25,6 +28,8 @@ async def signup(request: Request, req: SignUpRequest):
 @router.post("/login")
 @limiter.limit("10/minute")
 async def login(request: Request, req: LoginRequest):
+    if settings.DATABASE_URL:
+        raise HTTPException(status_code=410, detail="Use Neon Auth to sign in or register.")
     if not database.supa_admin:
         raise HTTPException(status_code=503, detail="Auth service not configured.")
     try:

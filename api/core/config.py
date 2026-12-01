@@ -135,6 +135,7 @@ class Settings(BaseSettings):
         required = {
             "PINECONE_API_KEY": self.PINECONE_API_KEY,
             "DATABASE_URL": self.DATABASE_URL,
+            "NEON_AUTH_BASE_URL": self.NEON_AUTH_BASE_URL,
             "AWS_ACCESS_KEY_ID": self.AWS_ACCESS_KEY_ID,
             "AWS_SECRET_ACCESS_KEY": self.AWS_SECRET_ACCESS_KEY,
             "ADMIN_SECRET": self.ADMIN_SECRET,

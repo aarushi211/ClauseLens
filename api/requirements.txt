@@ -4,3 +4,4 @@ pydantic
 langchain-experimental
 psycopg2-binary
 python-jose[cryptography]
+PyJWT[crypto]>=2.12.1,<3

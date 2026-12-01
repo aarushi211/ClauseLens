@@ -27,7 +27,7 @@ def init_db():
     else:
         if settings.DATABASE_URL:
             from api.core.neon_db import NeonDB
-            supa_admin = NeonDB(settings.DATABASE_URL, secret=settings.ADMIN_SECRET)
+            supa_admin = NeonDB(settings.DATABASE_URL)
             logger.info("Server mode: NeonDB client ready")
         elif settings.SUPABASE_URL and settings.SUPABASE_SERVICE_KEY:
             from supabase import create_client

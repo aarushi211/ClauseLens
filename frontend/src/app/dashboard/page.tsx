@@ -7,7 +7,8 @@ import {
   Send, Loader2, Info, Menu, Trash2,
   AlertTriangle, ShieldAlert, CheckCircle2,
 } from "lucide-react";
-import { getValidToken, clearTokens } from "@/lib/api";
+import { getValidToken } from "@/lib/api";
+import { authClient } from "@/lib/auth/client";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Document {
@@ -109,6 +110,7 @@ export default function Dashboard() {
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   const [userEmail, setUserEmail] = useState("");
+  const [signOutError, setSignOutError] = useState("");
   const [isSidebarOpen, setSidebarOpen] = useState(true);
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -183,39 +185,43 @@ export default function Dashboard() {
   }, []);
 
   // ── Auth check on mount ───────────────────────────────────────────────────
-  useEffect(() => {
-    const email = localStorage.getItem("user_email");
-    getValidToken().then(token => {
-      if (!token) {
-        router.push("/");
-        return;
-      }
-      setUserEmail(email && email !== "undefined" ? email : "User");
-      fetchHistory();
-    });
+  // ── Fetch document history ────────────────────────────────────────────────
+  const handleLogout = useCallback(async () => {
+    setSignOutError("");
+    try {
+      const { error } = await authClient.signOut();
+      if (error) throw error;
+      router.replace("/");
+    } catch {
+      setSignOutError("Sign-out failed. Please try again.");
+    }
   }, [router]);
 
-  // ── Fetch document history ────────────────────────────────────────────────
   const fetchHistory = useCallback(async () => {
     try {
       const res = await authFetch("/history/documents");
-      if (res.status === 401) { handleLogout(); return; }
+      if (res.status === 401) { void handleLogout(); return; }
       if (res.ok) {
         const data = await res.json();
         setHistoryDocs(data.documents ?? []);
       }
     } catch (err) {
-      if ((err as Error).message === "NOT_AUTHENTICATED") handleLogout();
+      if ((err as Error).message === "NOT_AUTHENTICATED") void handleLogout();
     }
-  }, []);
+  }, [handleLogout]);
+
+  useEffect(() => {
+    authClient.getSession().then(({ data }) => {
+      if (!data?.user) {
+        router.replace("/");
+        return;
+      }
+      setUserEmail(data.user.email);
+      void fetchHistory();
+    }).catch(() => router.replace("/"));
+  }, [fetchHistory, router]);
 
   // ── Logout ────────────────────────────────────────────────────────────────
-  const handleLogout = () => {
-    clearTokens();
-    localStorage.removeItem("user_email");
-    router.push("/");
-  };
-
   // ── Upload PDF ────────────────────────────────────────────────────────────
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -592,6 +598,7 @@ export default function Dashboard() {
               {userEmail}
             </div>
           </div>
+          {signOutError && <p role="alert">{signOutError}</p>}
           <button className="btn btn-ghost" style={{ width: "100%", justifyContent: "flex-start" }} onClick={handleLogout}>
             <LogOut size={16} /> Logout
           </button>

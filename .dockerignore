@@ -5,3 +5,7 @@ __pycache__/
 # *.gguf
 # *.bin
 # *.safetensors
+.env
+.env.*
+**/.env
+**/.env.*

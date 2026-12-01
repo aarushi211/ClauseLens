@@ -1,9 +1,14 @@
 import logging
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+import jwt
 from typing import Optional
 from fastapi import Header, HTTPException, Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from api.core import database
+from api.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -16,50 +21,58 @@ def _rate_limit_key(request: Request) -> str:
 limiter = Limiter(key_func=_rate_limit_key)
 
 
-async def get_current_user(
-    authorization: Optional[str] = Header(default=None),
-) -> dict:
-    # ── Desktop bypass ────────────────────────────────────────────────────────
-    # In desktop mode there is no login flow and no JWT. Every request comes
-    # from the local user, so we return a fixed identity immediately.
-    #
-    # This must be the first check — without it every API call in desktop mode
-    # raises 401 because there is no Bearer token and no real Supabase to
-    # validate against.
-    from api.core.config import settings
+@lru_cache(maxsize=4)
+def _neon_jwks(url: str) -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(url, timeout=5)
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict:
     if settings.is_desktop:
         return {"user_id": "local-user", "token": "desktop"}
 
-    # ── Server: validation via Neon Auth / JWT / Supabase ─────────────────────
-    if not authorization or not authorization.startswith("Bearer "):
-        # If auth is skipped or testing, default to migrated test user
-        return {"user_id": "17e39f60-5709-43e2-b0c9-d035eb907f94", "token": "dev-token"}
+    unauthorized = HTTPException(
+        status_code=401,
+        detail="A valid bearer token is required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token or any(char.isspace() for char in token):
+        raise unauthorized
 
-    token = authorization.split(" ")[1]
+    if settings.DATABASE_URL:
+        base_url = settings.NEON_AUTH_BASE_URL.rstrip("/")
+        parsed = urlsplit(base_url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise HTTPException(status_code=503, detail="Neon Auth is not configured.")
+
+        issuer = f"{parsed.scheme}://{parsed.netloc}"
+        jwks_url = settings.NEON_AUTH_JWKS_URL or f"{base_url}/.well-known/jwks.json"
+        try:
+            key = _neon_jwks(jwks_url).get_signing_key_from_jwt(token)
+            claims = jwt.decode(
+                token,
+                key.key,
+                algorithms=["EdDSA"],
+                issuer=issuer,
+                audience=issuer,
+                options={"require": ["sub", "exp", "iss", "aud"]},
+            )
+        except jwt.PyJWKClientConnectionError:
+            raise HTTPException(status_code=503, detail="Neon Auth keys are unavailable.")
+        except jwt.PyJWTError:
+            raise unauthorized
+
+        if not claims["sub"] or claims.get("role") != "authenticated" or claims.get("banned"):
+            raise unauthorized
+        return {"user_id": claims["sub"], "token": token}
 
     if not database.supa_admin:
-        raise HTTPException(status_code=503, detail="Database not configured.")
-
-    # 1. Neon mode (either JWKS URL is configured or Supabase is not)
-    if settings.DATABASE_URL:
-        try:
-            from jose import jwt
-            # Attempt to decode unverified claims first for sub/user_id
-            claims = jwt.get_unverified_claims(token)
-            user_id = claims.get("sub") or claims.get("user_id") or "17e39f60-5709-43e2-b0c9-d035eb907f94"
-            return {"user_id": user_id, "token": token}
-        except Exception as exc:
-            logger.debug("Could not parse JWT claims, using fallback user: %s", exc)
-            return {"user_id": "17e39f60-5709-43e2-b0c9-d035eb907f94", "token": token}
-
-    # 2. Supabase mode fallback
+        raise HTTPException(status_code=503, detail="Auth service is not configured.")
     try:
-        res = database.supa_admin.auth.get_user(token)
-        if not res.user:
-            raise HTTPException(status_code=401, detail="Token rejected by Supabase.")
-        return {"user_id": res.user.id, "token": token}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning("JWT validation failed: %s", exc)
-        raise HTTPException(status_code=401, detail="Invalid token.")
+        user = database.supa_admin.auth.get_user(token).user
+    except Exception:
+        logger.debug("Legacy auth provider rejected token.")
+        raise unauthorized
+    if not user:
+        raise unauthorized
+    return {"user_id": user.id, "token": token}

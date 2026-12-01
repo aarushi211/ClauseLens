@@ -207,50 +207,9 @@ class NeonDB:
     Drop-in replacement for the Supabase client in server mode, backed by Neon Postgres.
     """
 
-    class _AuthHandler:
-        def __init__(self, secret: str = ""):
-            self._secret = secret or "tos-neon-secret-key-2026"
-
-        class _User:
-            def __init__(self, uid: str, email: str):
-                self.id = uid
-                self.email = email
-
-        class _Session:
-            def __init__(self, token: str):
-                self.access_token = token
-                self.refresh_token = token
-
-        class _Res:
-            def __init__(self, user, session=None):
-                self.user = user
-                self.session = session
-
-        def sign_up(self, creds: dict):
-            email = creds.get("email", "")
-            uid = "17e39f60-5709-43e2-b0c9-d035eb907f94"
-            return self._Res(self._User(uid, email))
-
-        def sign_in_with_password(self, creds: dict):
-            email = creds.get("email", "")
-            uid = "17e39f60-5709-43e2-b0c9-d035eb907f94"
-            from jose import jwt
-            token = jwt.encode({"sub": uid, "email": email}, self._secret, algorithm="HS256")
-            return self._Res(self._User(uid, email), self._Session(token))
-
-        def get_user(self, token: str):
-            from jose import jwt
-            try:
-                claims = jwt.decode(token, self._secret, algorithms=["HS256"])
-                return self._Res(self._User(claims.get("sub"), claims.get("email")))
-            except Exception:
-                claims = jwt.get_unverified_claims(token)
-                return self._Res(self._User(claims.get("sub", "17e39f60-5709-43e2-b0c9-d035eb907f94"), claims.get("email", "")))
-
-    def __init__(self, database_url: str, minconn: int = 1, maxconn: int = 10, secret: str = ""):
+    def __init__(self, database_url: str, minconn: int = 1, maxconn: int = 10):
         self._url = database_url
         self._pool = pool.ThreadedConnectionPool(minconn, maxconn, database_url)
-        self.auth = self._AuthHandler(secret)
         logger.info("NeonDB connection pool initialised.")
 
     def table(self, name: str) -> QueryBuilder:

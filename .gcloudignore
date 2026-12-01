@@ -2,6 +2,11 @@
 
 # Standard ignores
 .git/
+.env
+.env.*
+frontend/
+node_modules/
+.pytest_cache/
 .venv/
 venv/
 __pycache__/
@@ -20,3 +25,10 @@ models/
 !.dockerignore
 !README.md
 !tests/
+.aws/
+.codex/
+.agents/
+tos_env/
+data/
+Rivet/
+*.csv
